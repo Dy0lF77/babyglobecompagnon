@@ -2,6 +2,9 @@
 
 Baby Globe se promène en bas de l'écran, affiche des astuces et répond à tes questions sur Wikipédia et les projets Wikimedia.
 
+## Animations
+Attente, coucou, marche, parle, joie, montre, surprise, réfléchit (pendant la recherche), dort, lit son smartphone, lit un livre, prend une photo.
+
 ## Utilisation
 - **Clic** sur Baby Globe : ouvre la bulle de question. Tape ta question, puis Entrée.
 - **Glisser** Baby Globe : il se déplace, puis retombe au sol quand tu le lâches.
@@ -27,13 +30,18 @@ Le fichier `settings.json` s'ouvre depuis le menu de l'icône. Après une modifi
 | Clé | Rôle |
 |---|---|
 | `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`…) |
-| `anthropicApiKey` | Facultatif. Avec une clé Claude, les réponses sont rédigées en langage naturel à partir des extraits Wikipédia. Sans clé, Baby Globe cite le résumé de l'article le plus pertinent. |
-| `model` | Modèle Claude utilisé si une clé est présente (`claude-haiku-5-5` par défaut, rapide et économique) |
+| `provider` | `gemini`, `deepseek` ou `anthropic` |
+| `geminiApiKey` / `geminiModel` | Clé et modèle Gemini (`gemini-flash-latest` par défaut) |
+| `deepseekApiKey` / `deepseekModel` | Clé et modèle DeepSeek (`deepseek-flash` par défaut, ou `deepseek-v4-pro`) |
+| `anthropicApiKey` / `anthropicModel` | Clé et modèle Claude (`claude-haiku-5-5` par défaut) |
 | `wander` | `true` : il se promène ; `false` : il reste sur place |
 | `tipsEveryMin` | Intervalle entre deux astuces, en minutes |
 | `sound` | `true` : logo sonore Wikimedia après chaque réponse tirée de Wikipédia |
+| `sleepAfterMin` | Minutes sans interaction avant qu'il s'endorme (un clic le réveille) |
 
-La clé Claude peut aussi être passée par la variable d'environnement `ANTHROPIC_API_KEY`. Une clé API est payante à l'usage.
+Sans clé, Baby Globe cite le résumé de l'article Wikipédia le plus pertinent. Avec une clé, la réponse est rédigée par le modèle choisi à partir des extraits Wikipédia, et Baby Globe se souvient des 3 derniers échanges. Si le modèle configuré n'existe plus, il en essaie un autre. Les API Gemini, DeepSeek et Claude sont payantes à l'usage au-delà des quotas gratuits.
+
+
 
 ## Sources des réponses
 Les réponses viennent de l'API publique de Wikipédia : recherche, puis résumé de l'article trouvé. Aucune donnée n'est envoyée ailleurs, sauf à l'API Claude si tu as configuré une clé.

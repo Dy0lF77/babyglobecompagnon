@@ -14,19 +14,24 @@ Puis **déconnecte-toi et reconnecte-toi** (obligatoire sous Wayland pour charge
 - Glisser Baby Globe : il se déplace, puis retombe au sol.
 - Icône dans la barre du haut : poser une question, activer ou couper la promenade, paramètres.
 
+## Animations
+Attente, coucou, marche, parle, joie, montre, surprise, réfléchit (pendant la recherche), dort (après quelques minutes sans interaction ; un clic le réveille), lit son smartphone, lit un livre, prend une photo.
+
 ## Paramètres
 Fichier `~/.config/babyglobe/settings.json` (créé au premier lancement, droits 600) :
 
 | Clé | Rôle |
 |---|---|
 | `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`…) |
-| `provider` | `gemini` ou `anthropic` |
+| `provider` | `gemini`, `deepseek` ou `anthropic` |
 | `geminiApiKey` / `geminiModel` | Clé et modèle Gemini (`gemini-flash-latest` par défaut ; si le modèle a disparu, Baby Globe en cherche un autre) |
+| `deepseekApiKey` / `deepseekModel` | Clé et modèle DeepSeek (`deepseek-flash` par défaut, ou `deepseek-v4-pro`) |
 | `anthropicApiKey` / `anthropicModel` | Clé et modèle Claude (`claude-haiku-5-5` par défaut) |
 | `wander` | `true` : il se promène |
 | `tipsEveryMin` | Minutes entre deux astuces |
 | `speed` | Vitesse de marche (pixels par pas) |
 | `sound` | Logo sonore Wikimedia après chaque réponse |
+| `sleepAfterMin` | Minutes sans interaction avant qu'il s'endorme (5 par défaut) |
 
 Sans clé, Baby Globe affiche le résumé de l'article Wikipédia le plus pertinent.
 Après modification : menu de l'icône, « Recharger les paramètres ». « Tester le son » joue le logo sonore.

@@ -1,7 +1,8 @@
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, shell, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { answer } = require('./answer');
+const { Answerer } = require('./answer');
+const answerer = new Answerer();
 
 // Sous Wayland, une fenêtre ne peut pas se déplacer elle-même : on passe par XWayland.
 const DBG_OPAQUE = !!process.env.BG_OPAQUE, DBG_WAYLAND = !!process.env.BG_WAYLAND;
@@ -18,7 +19,13 @@ if (process.platform === 'linux') {
 }
 
 const WIN_W = 340, WIN_H = 420;
-const DEFAULTS = { lang: 'fr', anthropicApiKey: '', model: 'claude-haiku-5-5', wander: true, tipsEveryMin: 4, sound: true };
+const DEFAULTS = {
+  lang: 'fr', provider: 'gemini',
+  geminiApiKey: '', geminiModel: 'gemini-flash-latest',
+  deepseekApiKey: '', deepseekModel: 'deepseek-flash',
+  anthropicApiKey: '', anthropicModel: 'claude-haiku-5-5',
+  wander: true, tipsEveryMin: 4, sound: true, sleepAfterMin: 5
+};
 let win, tray, settings;
 let state = { mode: 'idle', targetX: null, busy: false, dragging: false, paused: false, rects: [] };
 
@@ -28,7 +35,8 @@ function loadSettings() {
   catch { settings = { ...DEFAULTS }; }
   if (!fs.existsSync(settingsPath())) {
     fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
-    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
+    // le fichier contient des clés API : lisible par toi seul (sans effet sous Windows)
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), { mode: 0o600 });
   }
   if (process.env.ANTHROPIC_API_KEY && !settings.anthropicApiKey) settings.anthropicApiKey = process.env.ANTHROPIC_API_KEY;
 }
@@ -78,15 +86,27 @@ setInterval(() => {
 function setAnim(name) { if (win) win.webContents.send('anim', name); }
 function setMode(m) { state.mode = m; setAnim(m); }
 
+let lastActive = Date.now();
+function doFor(mode, ms) {
+  setMode(mode);
+  setTimeout(() => { if (state.mode === mode && !state.busy) setMode('idle'); }, ms);
+}
 function behave() {
-  if (!win || state.busy || state.dragging || state.paused || !settings.wander) return;
+  if (!win || state.busy || state.dragging || state.mode === 'walk' || state.mode === 'sleep') return;
+  const sleepMs = Math.max(1, Number(settings.sleepAfterMin) || 5) * 60000;
+  if (Date.now() - lastActive > sleepMs) { state.targetX = null; setMode('sleep'); return; }
+  if (['book', 'phone', 'photo', 'think', 'wave', 'happy'].includes(state.mode)) return;
   const r = Math.random();
   const wa = area();
-  if (r < 0.35) {
+  if (r < 0.30 && settings.wander && !state.paused) {
     state.targetX = Math.round(wa.x + Math.random() * (wa.width - WIN_W));
     setMode('walk');
-  } else if (r < 0.45) { setMode('wave'); setTimeout(() => state.mode === 'wave' && setMode('idle'), 1800); }
-  else if (r < 0.52) { setMode('happy'); setTimeout(() => state.mode === 'happy' && setMode('idle'), 1500); }
+  } else if (r < 0.38) doFor('wave', 1800);
+  else if (r < 0.43) doFor('happy', 1500);
+  else if (r < 0.53) doFor('book', 9000);
+  else if (r < 0.62) doFor('phone', 7000);
+  else if (r < 0.67) doFor('photo', 1400);
+  else if (r < 0.72) doFor('think', 2200);
   else setMode('idle');
 }
 
@@ -120,14 +140,26 @@ ipcMain.on('drag-end', () => {
 ipcMain.on('rects', (_e, rects) => { state.rects = rects; });
 ipcMain.on('chat-open', (_e, open) => {
   state.busy = open;
+  lastActive = Date.now();
   if (open) { state.targetX = null; setMode('wave'); win.focus(); }
-  else setMode('idle');
+  else { answerer.resetHistory(); setMode('idle'); }
 });
 ipcMain.handle('ask', async (_e, q) => {
+  lastActive = Date.now();
+  setMode('think');                       // il réfléchit pendant la recherche
+  let res;
+  try { res = await answerer.ask(q, settings, step => win && win.webContents.send('step', step)); }
+  catch (e) { res = { text: `Oups, une erreur : ${e.message}`, link: null }; }
   setMode('talk');
-  try { return await answer(q, settings); }
-  catch (e) { return { text: `Oups, une erreur : ${e.message}`, link: null }; }
-  finally { setTimeout(() => state.busy && setMode('point'), 2500); }
+  setTimeout(() => state.busy && setMode('point'), 2500);
+  return res;
+});
+// clic sur Baby Globe : renvoie true s'il dormait (le clic le réveille au lieu d'ouvrir la bulle)
+ipcMain.handle('activity', () => {
+  lastActive = Date.now();
+  if (state.mode !== 'sleep') return false;
+  doFor('surprised', 900);
+  return true;
 });
 ipcMain.on('open-link', (_e, url) => {
   try {
@@ -167,7 +199,7 @@ if (process.env.BG_SELFTEST) {
   app.whenReady().then(() => {
     const out = process.env.BG_SELFTEST;
     const shot = async (name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
-    setTimeout(() => shot('1_tip.png'), 2500);
+    setTimeout(() => shot('1_tip.png'), 3200);
     setTimeout(() => win.webContents.send('open-chat'), 3500);
     setTimeout(() => win.webContents.executeJavaScript(`document.getElementById('q').value='Qu\\'est-ce que Wikimedia Commons ?'; document.getElementById('form').requestSubmit();`), 4500);
     setTimeout(async () => { await shot('2_answer.png'); app.quit(); }, 11000);

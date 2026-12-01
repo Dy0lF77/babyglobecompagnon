@@ -36,6 +36,31 @@
    "row": 6,
    "frames": 2,
    "frameDurationMs": 260
+  },
+  "think": {
+   "row": 7,
+   "frames": 6,
+   "frameDurationMs": 320
+  },
+  "sleep": {
+   "row": 8,
+   "frames": 4,
+   "frameDurationMs": 420
+  },
+  "phone": {
+   "row": 9,
+   "frames": 6,
+   "frameDurationMs": 260
+  },
+  "book": {
+   "row": 10,
+   "frames": 6,
+   "frameDurationMs": 380
+  },
+  "photo": {
+   "row": 11,
+   "frames": 5,
+   "frameDurationMs": 260
   }
  }
 }

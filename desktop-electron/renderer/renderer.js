@@ -20,7 +20,7 @@ const TIPS = [
   "Le bouton « Prévisualiser » évite bien des erreurs avant de publier une modification."
 ];
 
-const META = {"frameWidth": 64, "frameHeight": 64, "animations": {"idle": {"row": 0, "frames": 8, "frameDurationMs": 160}, "wave": {"row": 1, "frames": 4, "frameDurationMs": 140}, "walk": {"row": 2, "frames": 4, "frameDurationMs": 130}, "talk": {"row": 3, "frames": 6, "frameDurationMs": 120}, "happy": {"row": 4, "frames": 5, "frameDurationMs": 110}, "point": {"row": 5, "frames": 4, "frameDurationMs": 220}, "surprised": {"row": 6, "frames": 2, "frameDurationMs": 260}}};
+const META = {"frameWidth": 64, "frameHeight": 64, "animations": {"idle": {"row": 0, "frames": 8, "frameDurationMs": 160}, "wave": {"row": 1, "frames": 4, "frameDurationMs": 140}, "walk": {"row": 2, "frames": 4, "frameDurationMs": 130}, "talk": {"row": 3, "frames": 6, "frameDurationMs": 120}, "happy": {"row": 4, "frames": 5, "frameDurationMs": 110}, "point": {"row": 5, "frames": 4, "frameDurationMs": 220}, "surprised": {"row": 6, "frames": 2, "frameDurationMs": 260}, "think": {"row": 7, "frames": 6, "frameDurationMs": 320}, "sleep": {"row": 8, "frames": 4, "frameDurationMs": 420}, "phone": {"row": 9, "frames": 6, "frameDurationMs": 260}, "book": {"row": 10, "frames": 6, "frameDurationMs": 380}, "photo": {"row": 11, "frames": 5, "frameDurationMs": 260}}};
 let sheet = null, meta = META, anim = 'idle', frame = 0, timer = null, mode = null, tipTimer = null;
 
 async function init() {
@@ -97,7 +97,9 @@ form.addEventListener('submit', async (e) => {
   const you = document.createElement('div'); you.textContent = '« ' + question + ' »';
   const th = document.createElement('div'); th.className = 'thinking'; th.textContent = 'Je cherche dans Wikipédia…';
   msg.append(you, th); setLink(null); sendRects();
+  const offStep = window.bg.onStep(step => { th.textContent = step; sendRects(); });
   const res = await window.bg.ask(question);
+  offStep();
   th.className = ''; th.textContent = res.text;
   setLink(res); playSoundLogo(res); q.disabled = false; q.focus(); document.getElementById('inner').scrollTop = 0; sendRects();
 });
@@ -115,8 +117,11 @@ function playSoundLogo(res) {
 }
 
 // clic = ouvrir la bulle ; glisser = déplacer Baby Globe
-let down = null, dragging = false;
-canvas.addEventListener('mousedown', (e) => { down = { x: e.clientX, y: e.clientY }; dragging = false; });
+let down = null, dragging = false, woke = false;
+canvas.addEventListener('mousedown', async (e) => {
+  down = { x: e.clientX, y: e.clientY }; dragging = false; woke = false;
+  woke = await window.bg.activity();      // s'il dormait, ce clic le réveille
+});
 window.addEventListener('mousemove', (e) => {
   if (!down || dragging) return;
   if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 5) {
@@ -126,6 +131,7 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', () => {
   if (!down) return;
   if (dragging) { window.bg.dragEnd(); canvas.style.cursor = 'grab'; }
+  else if (woke) { showTip('Hein ? Je ne dormais pas, je réfléchissais !'); }
   else { mode === 'chat' ? hideBubble() : openChat(); }
   down = null; dragging = false;
 });

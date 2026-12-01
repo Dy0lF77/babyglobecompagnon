@@ -6,5 +6,7 @@ contextBridge.exposeInMainWorld('bg', {
   dragEnd: () => ipcRenderer.send('drag-end'),
   chatOpen: open => ipcRenderer.send('chat-open', open),
   ask: q => ipcRenderer.invoke('ask', q),
-  openLink: url => ipcRenderer.send('open-link', url)
+  openLink: url => ipcRenderer.send('open-link', url),
+  activity: () => ipcRenderer.invoke('activity'),
+  onStep: fn => { const h = (_e, v) => fn(v); ipcRenderer.on('step', h); return () => ipcRenderer.removeListener('step', h); }
 });

@@ -17,9 +17,11 @@ import {Answerer} from './answer.js';
 const SIZE = 192;          // taille logique du sprite (64 px x 3)
 const BUBBLE_W = 320;
 const HEAD_OFFSET = 42;    // le haut du globe est à ~42 px du haut du sprite
-const DEFAULTS = {lang: 'fr', provider: 'gemini', geminiApiKey: '', anthropicApiKey: '',
-    geminiModel: 'gemini-flash-latest', anthropicModel: 'claude-haiku-5-5',
-    wander: true, tipsEveryMin: 4, speed: 2, sound: true};
+const DEFAULTS = {lang: 'fr', provider: 'gemini',
+    geminiApiKey: '', geminiModel: 'gemini-flash-latest',
+    deepseekApiKey: '', deepseekModel: 'deepseek-flash',
+    anthropicApiKey: '', anthropicModel: 'claude-haiku-5-5',
+    wander: true, tipsEveryMin: 4, speed: 2, sound: true, sleepAfterMin: 5};
 // lecteurs audio essayés dans l'ordre ; le lecteur de GNOME (sons d'alerte) vient en dernier
 const AUDIO_PLAYERS = ['pw-play', 'paplay', 'aplay'];
 
@@ -56,6 +58,7 @@ class Companion {
         this._bubbleMode = null;
         this._modalGrab = null;
         this._dragGrab = null;
+        this._lastActive = Date.now();   // dernière interaction : sert à l'endormissement
 
         this._buildSprite();
         this._buildBubble();
@@ -207,29 +210,45 @@ class Companion {
     }
 
     // ---------- comportement ----------
+    // Joue une animation pendant un temps donné, puis revient au repos (si rien d'autre n'a pris la main).
+    _doFor(mode, ms) {
+        this._setMode(mode);
+        this._addTimeout(ms, () => {
+            if (this._mode === mode && !this._busy)
+                this._setMode('idle');
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _behave() {
-        if (this._busy || this._dragGrab || !this._settings.wander || this._mode === 'walk')
+        if (this._busy || this._dragGrab || this._mode === 'walk' || this._mode === 'sleep')
             return;
+        const sleepMs = Math.max(1, Number(this._settings.sleepAfterMin) || 5) * 60000;
+        if (Date.now() - this._lastActive > sleepMs) {
+            this._targetX = null;
+            this._setMode('sleep');
+            return;
+        }
+        if (['book', 'phone', 'photo', 'think', 'wave', 'happy'].includes(this._mode))
+            return;   // laisse finir l'activité en cours
         const r = Math.random();
         const wa = this._workArea();
-        if (r < 0.35) {
+        if (r < 0.30 && this._settings.wander) {
             this._targetX = Math.round(wa.x + Math.random() * (wa.width - SIZE));
             this._setMode('walk');
-        } else if (r < 0.45) {
-            this._setMode('wave');
-            this._addTimeout(1800, () => {
-                if (this._mode === 'wave' && !this._busy)
-                    this._setMode('idle');
-                return GLib.SOURCE_REMOVE;
-            });
-        } else if (r < 0.52) {
-            this._setMode('happy');
-            this._addTimeout(1500, () => {
-                if (this._mode === 'happy' && !this._busy)
-                    this._setMode('idle');
-                return GLib.SOURCE_REMOVE;
-            });
-        } else if (!this._busy) {
+        } else if (r < 0.38) {
+            this._doFor('wave', 1800);
+        } else if (r < 0.43) {
+            this._doFor('happy', 1500);
+        } else if (r < 0.53) {
+            this._doFor('book', 9000);
+        } else if (r < 0.62) {
+            this._doFor('phone', 7000);
+        } else if (r < 0.67) {
+            this._doFor('photo', 1400);
+        } else if (r < 0.72) {
+            this._doFor('think', 2200);
+        } else {
             this._setMode('idle');
         }
     }
@@ -255,6 +274,11 @@ class Companion {
         if (ev.get_button() !== 1)
             return Clutter.EVENT_PROPAGATE;
         const [px, py] = ev.get_coords();
+        this._lastActive = Date.now();
+        if (this._mode === 'sleep') {      // réveil en sursaut
+            this._doFor('surprised', 900);
+            this._wokeUp = true;
+        }
         this._press = {px, py, ox: px - this._x, oy: py - this._y, moved: false};
         this._dragGrab = global.stage.grab(this._sprite);
         return Clutter.EVENT_STOP;
@@ -284,8 +308,12 @@ class Companion {
         this._press = null;
         this._dragGrab?.dismiss();
         this._dragGrab = null;
+        const woke = this._wokeUp;
+        this._wokeUp = false;
         if (moved)
             this._fall();
+        else if (woke)
+            this._showTip('Hein ? Je ne dormais pas, je réfléchissais !');
         else if (this._bubbleMode === 'chat')
             this._closeBubble();
         else
@@ -423,6 +451,7 @@ class Companion {
     }
 
     _openChat() {
+        this._lastActive = Date.now();
         this._removeTimeout(this._tipHide);
         if (this._bubbleMode !== 'chat') {
             this._label.text = 'Que veux-tu savoir sur Wikipédia ou les projets Wikimedia ?';
@@ -485,7 +514,8 @@ class Companion {
         this._entry.text = '';
         this._label.text = `« ${q} »\nJe cherche dans Wikipédia…`;
         this._setLink(null);
-        this._setMode('talk');
+        this._lastActive = Date.now();
+        this._setMode('think');           // il réfléchit pendant la recherche
         let res;
         try {
             res = await this._answerer.ask(q, this._settings, step => {
@@ -500,6 +530,7 @@ class Companion {
             return;   // extension désactivée pendant la requête
         this._label.text = `« ${q} »\n${res.text}`;
         this._setLink(res);
+        this._setMode('talk');
         this._playSoundLogo(res);
         this._scroll.vadjustment.value = 0;
         this._placeBubble();

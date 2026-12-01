@@ -6,7 +6,7 @@ Les ressources ci-dessous sont des œuvres de tiers ou des œuvres dérivées : 
 ## Sprite pixel de Baby Globe
 Fichiers : `sprites/`, `docs/*.gif`, `docs/spritesheet_x4.png`, `gnome-extension/babyglobe@mhenni.tn/frames/`, `icon.png`, `desktop-electron/assets/*.png`, `desktop-electron/assets/icon.ico`.
 
-Œuvre dérivée de **Baby Globe**, mascotte des 25 ans de Wikipédia : dessin original de BaduFerreira, adaptation de la Wikimedia Foundation.
+Œuvre dérivée de **Baby Globe**, mascotte des 25 ans de Wikipédia : dessin original de BaduFerreira, adaptation de la Wikimedia Foundation. Sprite pixel de base (`sprites/babyglobe_base.png`) et animations : Habib Mhenni.
 Source : https://commons.wikimedia.org/wiki/Category:Animated_GIF_files_of_Baby_Globe
 Licence : **CC BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/). La version pixel est publiée sous la même licence.
 

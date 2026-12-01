@@ -1,7 +1,7 @@
 {
   "name": "babyglobe-compagnon",
   "productName": "Baby Globe",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Compagnon de bureau Baby Globe (pixel) qui répond aux questions sur les projets Wikimedia",
   "main": "main.js",
   "author": "Habib Mhenni",

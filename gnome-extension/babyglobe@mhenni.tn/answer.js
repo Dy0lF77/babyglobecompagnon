@@ -1,4 +1,4 @@
-// Moteur de réponses (GJS) : recherche Wikipédia, reformulation par Gemini ou Claude si une clé est configurée.
+// Moteur de réponses (GJS) : recherche Wikipédia, reformulation par Gemini, DeepSeek ou Claude si une clé est configurée.
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Soup from 'gi://Soup?version=3.0';
@@ -114,6 +114,45 @@ export class Answerer {
         return (j.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
     }
 
+    // DeepSeek : API au format OpenAI (https://api.deepseek.com/chat/completions)
+    async _deepseek(question, context, settings) {
+        const primary = String(settings.deepseekModel || 'deepseek-flash').trim();
+        const candidates = [...new Set([this._deepseekAuto, primary, 'deepseek-flash', 'deepseek-v4-pro'].filter(Boolean))];
+        const messages = [{role: 'system', content: SYSTEM}];
+        for (const h of this._history) {
+            messages.push({role: 'user', content: h.q});
+            messages.push({role: 'assistant', content: h.a});
+        }
+        messages.push({role: 'user', content: this._userPrompt(question, context)});
+        let lastErr;
+        for (const model of candidates) {
+            try {
+                const j = await this._request('POST', 'https://api.deepseek.com/chat/completions', {
+                    'Authorization': `Bearer ${settings.deepseekApiKey.trim()}`,
+                }, JSON.stringify({model, messages, max_tokens: 1500, stream: false}));
+                const text = String(j?.choices?.[0]?.message?.content ?? '').trim();
+                if (text) {
+                    if (model !== primary && model !== this._deepseekAuto) {
+                        this._deepseekAuto = model;
+                        log(`BabyGlobe: « ${primary} » refusé par DeepSeek, j'utilise « ${model} ». Mets "deepseekModel": "${model}" dans settings.json.`);
+                    }
+                    return text;
+                }
+                throw new Error(`DeepSeek n'a rien renvoyé (${j?.choices?.[0]?.finish_reason ?? 'réponse vide'})`);
+            } catch (err) {
+                lastErr = err;
+                // modèle inconnu (400/404) ou serveur saturé (429/503) : on essaie le nom suivant
+                const modelProblem = [400, 404].includes(err.status) && /model/i.test(err.message);
+                if (!modelProblem && ![429, 503].includes(err.status))
+                    throw err;   // clé refusée (401), solde épuisé (402)… : inutile d'insister
+                if (model === this._deepseekAuto)
+                    this._deepseekAuto = null;
+                log(`BabyGlobe: DeepSeek ${model} indisponible (${err.status}), essai du suivant`);
+            }
+        }
+        throw lastErr;
+    }
+
     // Liste des modèles Gemini réellement ouverts à cette clé, du plus récent au plus ancien.
     async _discoverGeminiModels(apiKey) {
         const j = await this._request('GET',
@@ -217,17 +256,16 @@ export class Answerer {
                 };
             }
         }
-        const provider = settings.provider || (settings.anthropicApiKey ? 'anthropic' : 'gemini');
-        const hasKey = provider === 'gemini' ? !!settings.geminiApiKey?.trim() : !!settings.anthropicApiKey?.trim();
+        const provider = PROVIDERS[settings.provider] ? settings.provider
+            : Object.keys(PROVIDERS).find(p => settings[PROVIDERS[p].key]?.trim()) ?? 'gemini';
+        const {key, name: nom, fn} = PROVIDERS[provider];
+        const hasKey = !!settings[key]?.trim();
         if (hasKey) {
             const ctx = [top ? `${top.title} : ${top.extract}` : '',
                 ...hits.slice(1).map(h => `${h.title} : ${cleanSnippet(h.snippet)}`)].filter(Boolean).join('\n');
-            const nom = provider === 'gemini' ? 'Gemini' : 'Claude';
             onStep('Je rédige la réponse…');
             try {
-                const raw = provider === 'gemini'
-                    ? await this._gemini(question, ctx, settings)
-                    : await this._claude(question, ctx, settings);
+                const raw = await this[fn](question, ctx, settings);
                 const text = stripMarkdown(raw);
                 if (text) {
                     this._history.push({q: question, a: text});
@@ -252,6 +290,13 @@ export class Answerer {
         return {text: shorten(top.extract), link: top.url, linkTitle: top.title};
     }
 }
+
+// fournisseurs : clé de réglage contenant la clé API, nom affiché, méthode
+const PROVIDERS = {
+    gemini: {key: 'geminiApiKey', name: 'Gemini', fn: '_gemini'},
+    deepseek: {key: 'deepseekApiKey', name: 'DeepSeek', fn: '_deepseek'},
+    anthropic: {key: 'anthropicApiKey', name: 'Claude', fn: '_claude'},
+};
 
 function cleanSnippet(s) {
     return String(s ?? '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&#039;/g, "'").replace(/&amp;/g, '&');
