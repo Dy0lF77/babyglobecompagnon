@@ -24,12 +24,16 @@ Sous Linux, l'app passe automatiquement par XWayland. Sous Wayland, une fenêtre
 - Linux : `npm run dist:linux` produit un AppImage et un .deb dans `dist/`.
 - Windows : lancer `npm run dist:win` **sur un PC Windows**. Tu obtiens un installateur et une version portable dans `dist/`.
 
+## Langues
+Deux sous-menus de l'icône : **Langue de Baby Globe** (français, anglais, arabe, espagnol ; l'arabe s'affiche de droite à gauche) et **Langue de Wikipédia** (le site interrogé). Les deux sont indépendants : interface en français et recherche sur ar.wikipedia.org, par exemple. L'IA répond toujours dans la langue de Baby Globe. Les textes sont dans `i18n.js`.
+
 ## Paramètres
 Le fichier `settings.json` s'ouvre depuis le menu de l'icône. Après une modification, clique sur « Recharger les paramètres ».
 
 | Clé | Rôle |
 |---|---|
-| `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`…) |
+| `uiLang` | Langue de Baby Globe : menu, bulles, astuces et réponses de l'IA (`fr`, `en`, `ar`, `es`) |
+| `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`, `es`, `de`, `it`, `pt`, ou tout autre code de Wikipédia) |
 | `provider` | `gemini`, `deepseek` ou `anthropic` |
 | `geminiApiKey` / `geminiModel` | Clé et modèle Gemini (`gemini-flash-latest` par défaut) |
 | `deepseekApiKey` / `deepseekModel` | Clé et modèle DeepSeek (`deepseek-flash` par défaut, ou `deepseek-v4-pro`) |

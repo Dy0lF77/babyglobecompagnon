@@ -17,12 +17,16 @@ Puis **déconnecte-toi et reconnecte-toi** (obligatoire sous Wayland pour charge
 ## Animations
 Attente, coucou, marche, parle, joie, montre, surprise, réfléchit (pendant la recherche), dort (après quelques minutes sans interaction ; un clic le réveille), lit son smartphone, lit un livre, prend une photo.
 
+## Langues
+Deux sous-menus de l'icône : **Langue de Baby Globe** (français, anglais, arabe, espagnol ; l'arabe s'affiche de droite à gauche) et **Langue de Wikipédia** (le site interrogé). Les deux sont indépendants : interface en français et recherche sur ar.wikipedia.org, par exemple. L'IA répond toujours dans la langue de Baby Globe. Les textes sont dans `i18n.js`.
+
 ## Paramètres
 Fichier `~/.config/babyglobe/settings.json` (créé au premier lancement, droits 600) :
 
 | Clé | Rôle |
 |---|---|
-| `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`…) |
+| `uiLang` | Langue de Baby Globe : menu, bulles, astuces et réponses de l'IA (`fr`, `en`, `ar`, `es`) |
+| `lang` | Langue de Wikipédia interrogée (`fr`, `en`, `ar`, `es`, `de`, `it`, `pt`, ou tout autre code de Wikipédia) |
 | `provider` | `gemini`, `deepseek` ou `anthropic` |
 | `geminiApiKey` / `geminiModel` | Clé et modèle Gemini (`gemini-flash-latest` par défaut ; si le modèle a disparu, Baby Globe en cherche un autre) |
 | `deepseekApiKey` / `deepseekModel` | Clé et modèle DeepSeek (`deepseek-flash` par défaut, ou `deepseek-v4-pro`) |

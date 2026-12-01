@@ -3,6 +3,6 @@
   "name": "Baby Globe",
   "description": "Compagnon de bureau Baby Globe (pixel) : il se promène sur l'écran, donne des astuces et répond aux questions sur Wikipédia et les projets Wikimedia. Sprite dérivé de Baby Globe (BaduFerreira / Wikimedia Foundation), CC BY-SA 4.0.",
   "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "version": 3,
+  "version": 4,
   "url": "https://commons.wikimedia.org/wiki/Category:Animated_GIF_files_of_Baby_Globe"
 }

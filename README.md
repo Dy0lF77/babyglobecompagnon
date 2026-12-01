@@ -19,11 +19,15 @@ Un compagnon de bureau en pixel art pour les contributrices et contributeurs Wik
 - **Réfléchit** (main au menton, bulle « ? ») pendant qu'il cherche la réponse.
 - **Répond aux questions** : un clic ouvre une bulle. Baby Globe cherche dans Wikipédia, affiche la réponse et un lien vers l'article source.
 - **Rédige ses réponses avec un modèle de langage** (facultatif) : avec une clé **Gemini**, **DeepSeek** ou **Claude**, la réponse est reformulée à partir des extraits Wikipédia trouvés. Sans clé, il cite le résumé de l'article le plus pertinent.
+- **Parle 4 langues** : français, anglais, arabe (de droite à gauche) et espagnol, avec un choix séparé pour la langue de Wikipédia interrogée.
 - **Se souvient des 3 derniers échanges** pour les questions de suite (« et pour Commons ? »).
 - **Joue le logo sonore Wikimedia** (version 1 s) après chaque réponse tirée de Wikipédia, en suivant les règles d'usage de la Fondation.
 - **Donne des astuces** sur les projets Wikimedia à intervalle régulier.
 
-<p align="center"><img src="docs/bulle_reponse.png" alt="Bulle de réponse de Baby Globe" width="300"></p>
+<p align="center">
+  <img src="docs/bulle_reponse.png" alt="Bulle de réponse de Baby Globe en français" width="300">
+  <img src="docs/bulle_arabe.png" alt="Bulle de Baby Globe en arabe, de droite à gauche" width="460">
+</p>
 
 ## Deux versions
 
@@ -67,6 +71,7 @@ L'extension GNOME lit `~/.config/babyglobe/settings.json`, créé au premier lan
 
 ```json
 {
+  "uiLang": "fr",
   "lang": "fr",
   "provider": "gemini",
   "geminiApiKey": "",
@@ -83,7 +88,9 @@ L'extension GNOME lit `~/.config/babyglobe/settings.json`, créé au premier lan
 }
 ```
 
-- `lang` : langue de Wikipédia interrogée (`fr`, `en`, `ar`…).
+- `uiLang` : langue de Baby Globe (`fr`, `en`, `ar`, `es`) : menu, bulles, astuces et réponses de l'IA.
+- `lang` : langue de Wikipédia interrogée (`fr`, `en`, `ar`, `es`, `de`, `it`, `pt` dans le menu, ou tout autre code).
+- Les deux langues se changent aussi depuis le menu de l'icône. Les textes sont dans `i18n.js` : traduire un bloc suffit pour ajouter une langue.
 - `provider` : `gemini`, `deepseek` ou `anthropic`. Sans clé, seule la recherche Wikipédia est utilisée.
 - Si le modèle choisi n'existe plus, Baby Globe en essaie un autre (pour Gemini, il demande à Google la liste des modèles disponibles).
 - `sleepAfterMin` : minutes sans interaction avant qu'il s'endorme.
@@ -117,6 +124,8 @@ docs/                     aperçus
 - [x] Même moteur de réponses sous Windows et sous GNOME
 - [x] Nouvelles animations : réfléchir, dormir, smartphone, livre, photo
 - [x] DeepSeek comme fournisseur
+- [x] Sélecteurs de langue (interface et Wikipédia)
+- [ ] Relecture native des traductions arabe et espagnole
 - [ ] Fenêtre de paramètres au lieu du fichier JSON
 - [ ] Choix de la langue des astuces
 - [ ] Notifications de la liste de suivi Wikipédia

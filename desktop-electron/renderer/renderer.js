@@ -7,18 +7,21 @@ const link = document.getElementById('link');
 const form = document.getElementById('form');
 const q = document.getElementById('q');
 
-const TIPS = [
-  "Salut ! Je suis Baby Globe, la mascotte des 25 ans de Wikipédia. Clique sur moi pour poser une question.",
-  "Wikipédia a été lancée le 15 janvier 2001.",
-  "Wikimedia Commons héberge des images, sons et vidéos libres. Tu peux y téléverser tes propres photos.",
-  "Wikidata est une base de connaissances libre, lisible par les humains et par les machines.",
-  "Les textes de Wikipédia sont sous licence CC BY-SA : on peut les réutiliser en citant la source.",
-  "Le Wiktionnaire est le dictionnaire libre et multilingue de Wikimédia.",
-  "Wikisource rassemble des textes du domaine public ou publiés sous licence libre.",
-  "Wikivoyage est un guide de voyage libre que tout le monde peut améliorer.",
-  "Chaque information sur Wikipédia doit pouvoir être vérifiée grâce à une source fiable.",
-  "Le bouton « Prévisualiser » évite bien des erreurs avant de publier une modification."
-];
+// Textes de l'interface, envoyés par le processus principal (français en attendant).
+let UI = {
+  lang: 'fr', rtl: false, hint: 'Pose ta question sur Wikimedia…',
+  chatWelcome: 'Que veux-tu savoir sur Wikipédia ou les projets Wikimedia ?',
+  woke: 'Hein ? Je ne dormais pas, je réfléchissais !', searching: 'Je cherche dans Wikipédia…',
+  readArticle: '📖 Lire « %s »', oops: 'Oups, une erreur : %s',
+  tips: ['Salut ! Je suis Baby Globe, la mascotte des 25 ans de Wikipédia. Clique sur moi pour poser une question.']
+};
+window.bg.on('ui', (u) => {
+  UI = u;
+  document.documentElement.lang = u.lang;
+  document.documentElement.dir = u.rtl ? 'rtl' : 'ltr';
+  q.placeholder = u.hint;
+});
+const randomTip = () => UI.tips[1 + Math.floor(Math.random() * Math.max(1, UI.tips.length - 1))] || UI.tips[0];
 
 const META = {"frameWidth": 64, "frameHeight": 64, "animations": {"idle": {"row": 0, "frames": 8, "frameDurationMs": 160}, "wave": {"row": 1, "frames": 4, "frameDurationMs": 140}, "walk": {"row": 2, "frames": 4, "frameDurationMs": 130}, "talk": {"row": 3, "frames": 6, "frameDurationMs": 120}, "happy": {"row": 4, "frames": 5, "frameDurationMs": 110}, "point": {"row": 5, "frames": 4, "frameDurationMs": 220}, "surprised": {"row": 6, "frames": 2, "frameDurationMs": 260}, "think": {"row": 7, "frames": 6, "frameDurationMs": 320}, "sleep": {"row": 8, "frames": 4, "frameDurationMs": 420}, "phone": {"row": 9, "frames": 6, "frameDurationMs": 260}, "book": {"row": 10, "frames": 6, "frameDurationMs": 380}, "photo": {"row": 11, "frames": 5, "frameDurationMs": 260}}};
 let sheet = null, meta = META, anim = 'idle', frame = 0, timer = null, mode = null, tipTimer = null;
@@ -28,7 +31,7 @@ async function init() {
   sheet.src = '../assets/babyglobe_spritesheet.png';
   await sheet.decode();
   play('idle');
-  setTimeout(() => showTip(TIPS[0]), 1200);
+  setTimeout(() => showTip(UI.tips[0]), 1200);
   sendRects();
 }
 
@@ -67,7 +70,7 @@ function hideBubble() {
   sendRects();
 }
 function setLink(l) {
-  if (l && l.link) { link.textContent = `📖 Lire « ${l.linkTitle} »`; link.dataset.url = l.link; link.classList.remove('hidden'); }
+  if (l && l.link) { link.textContent = UI.readArticle.replace('%s', l.linkTitle); link.dataset.url = l.link; link.classList.remove('hidden'); }
   else link.classList.add('hidden');
 }
 
@@ -82,7 +85,7 @@ function openChat() {
   if (mode !== 'chat') {
     msg.innerHTML = '';
     const s = document.createElement('span'); s.className = 'who'; s.textContent = 'Baby Globe : ';
-    msg.append(s, 'Que veux-tu savoir sur Wikipédia ou les projets Wikimedia ?');
+    msg.append(s, UI.chatWelcome);
     setLink(null);
   }
   showBubble('chat'); window.bg.chatOpen(true);
@@ -95,7 +98,7 @@ form.addEventListener('submit', async (e) => {
   q.value = ''; q.disabled = true;
   msg.innerHTML = '';
   const you = document.createElement('div'); you.textContent = '« ' + question + ' »';
-  const th = document.createElement('div'); th.className = 'thinking'; th.textContent = 'Je cherche dans Wikipédia…';
+  const th = document.createElement('div'); th.className = 'thinking'; th.textContent = UI.searching;
   msg.append(you, th); setLink(null); sendRects();
   const offStep = window.bg.onStep(step => { th.textContent = step; sendRects(); });
   const res = await window.bg.ask(question);
@@ -131,7 +134,7 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', () => {
   if (!down) return;
   if (dragging) { window.bg.dragEnd(); canvas.style.cursor = 'grab'; }
-  else if (woke) { showTip('Hein ? Je ne dormais pas, je réfléchissais !'); }
+  else if (woke) { showTip(UI.woke); }
   else { mode === 'chat' ? hideBubble() : openChat(); }
   down = null; dragging = false;
 });
@@ -139,6 +142,7 @@ window.addEventListener('mouseup', () => {
 window.bg.on('anim', play);
 window.bg.on('facing', (d) => canvas.classList.toggle('flip', d < 0));
 window.bg.on('open-chat', openChat);
-window.bg.on('tip', () => showTip(TIPS[1 + Math.floor(Math.random() * (TIPS.length - 1))]));
+window.bg.on('tip', () => showTip(randomTip()));
+window.bg.on('tip-first', () => showTip(UI.tips[0]));
 
 init();

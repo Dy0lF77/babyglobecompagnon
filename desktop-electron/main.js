@@ -2,6 +2,7 @@ const { app, BrowserWindow, screen, ipcMain, Tray, Menu, shell, nativeImage } = 
 const path = require('path');
 const fs = require('fs');
 const { Answerer } = require('./answer');
+const { tr, UI_LANGS, WIKI_LANGS, RTL } = require('./i18n');
 const answerer = new Answerer();
 
 // Sous Wayland, une fenêtre ne peut pas se déplacer elle-même : on passe par XWayland.
@@ -20,7 +21,7 @@ if (process.platform === 'linux') {
 
 const WIN_W = 340, WIN_H = 420;
 const DEFAULTS = {
-  lang: 'fr', provider: 'gemini',
+  uiLang: 'fr', lang: 'fr', provider: 'gemini',
   geminiApiKey: '', geminiModel: 'gemini-flash-latest',
   deepseekApiKey: '', deepseekModel: 'deepseek-flash',
   anthropicApiKey: '', anthropicModel: 'claude-haiku-5-5',
@@ -39,6 +40,26 @@ function loadSettings() {
     fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), { mode: 0o600 });
   }
   if (process.env.ANTHROPIC_API_KEY && !settings.anthropicApiKey) settings.anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+}
+
+// Enregistre les réglages changés depuis le menu, sans toucher aux autres clés du fichier.
+function saveSettings(changes) {
+  Object.assign(settings, changes);
+  let current = {};
+  try { current = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')); } catch { current = { ...settings }; }
+  Object.assign(current, changes);
+  try { fs.writeFileSync(settingsPath(), JSON.stringify(current, null, 2), { mode: 0o600 }); }
+  catch (e) { log('écriture des paramètres impossible', e.message); }
+}
+
+// Textes de l'interface envoyés à la fenêtre (les fonctions ne passent pas par IPC).
+function sendUi() {
+  if (!win) return;
+  const t = tr(settings.uiLang);
+  win.webContents.send('ui', {
+    lang: settings.uiLang, rtl: RTL.has(settings.uiLang), hint: t.hint, chatWelcome: t.chatWelcome,
+    woke: t.woke, tips: t.tips, searching: t.searching, readArticle: t.readArticle('%s'), oops: t.oops('%s')
+  });
 }
 
 function area() { return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; }
@@ -65,7 +86,7 @@ function createWindow() {
     win.show();
     log('window shown', JSON.stringify(win.getBounds()), 'visible', win.isVisible());
   });
-  win.webContents.on('did-finish-load', () => { log('page loaded'); win.webContents.send('settings', settings); });
+  win.webContents.on('did-finish-load', () => { log('page loaded'); win.webContents.send('settings', settings); sendUi(); });
   win.webContents.on('render-process-gone', (_e, d) => log('renderer gone', JSON.stringify(d)));
   win.webContents.on('console-message', (_e, _lvl, m) => log('page:', m));
   setTimeout(() => log('bounds after 3s', JSON.stringify(win.getBounds()), 'visible', win.isVisible()), 3000);
@@ -98,7 +119,7 @@ function behave() {
   if (['book', 'phone', 'photo', 'think', 'wave', 'happy'].includes(state.mode)) return;
   const r = Math.random();
   const wa = area();
-  if (r < 0.30 && settings.wander && !state.paused) {
+  if (r < 0.30 && settings.wander) {
     state.targetX = Math.round(wa.x + Math.random() * (wa.width - WIN_W));
     setMode('walk');
   } else if (r < 0.38) doFor('wave', 1800);
@@ -168,18 +189,41 @@ ipcMain.on('open-link', (_e, url) => {
   } catch {}
 });
 
+function langMenu(langs, key) {
+  return Object.entries(langs).map(([code, name]) => ({
+    label: name, type: 'radio', checked: settings[key] === code,
+    click: () => {
+      saveSettings({ [key]: code });
+      answerer.resetHistory();
+      if (key === 'uiLang') { sendUi(); win.webContents.send('tip-first'); }
+      rebuildTray();
+    }
+  }));
+}
+
+function rebuildTray() {
+  const t = tr(settings.uiLang);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: t.ask, click: () => win.webContents.send('open-chat') },
+    { label: t.wander, type: 'checkbox', checked: !!settings.wander, click: (item) => {
+        saveSettings({ wander: item.checked });
+        if (!item.checked) { state.targetX = null; setMode('idle'); }
+      } },
+    { type: 'separator' },
+    { label: t.uiLang, submenu: langMenu(UI_LANGS, 'uiLang') },
+    { label: t.wikiLang, submenu: langMenu(WIKI_LANGS, 'lang') },
+    { type: 'separator' },
+    { label: t.openSettings, click: () => shell.openPath(settingsPath()) },
+    { label: t.reloadSettings, click: () => { loadSettings(); win.webContents.send('settings', settings); sendUi(); rebuildTray(); } },
+    { type: 'separator' },
+    { label: t.quit, click: () => app.quit() }
+  ]));
+}
+
 function makeTray() {
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')));
-  const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Poser une question', click: () => win.webContents.send('open-chat') },
-    { label: state.paused ? 'Reprendre la promenade' : 'Rester sur place', click: () => { state.paused = !state.paused; if (state.paused) { state.targetX = null; setMode('idle'); } rebuild(); } },
-    { label: 'Paramètres (fichier)', click: () => shell.openPath(settingsPath()) },
-    { label: 'Recharger les paramètres', click: () => { loadSettings(); win.webContents.send('settings', settings); } },
-    { type: 'separator' },
-    { label: 'Quitter', click: () => app.quit() }
-  ]));
   tray.setToolTip('Baby Globe');
-  rebuild();
+  rebuildTray();
 }
 
 app.whenReady().then(() => {
@@ -201,7 +245,7 @@ if (process.env.BG_SELFTEST) {
     const shot = async (name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
     setTimeout(() => shot('1_tip.png'), 3200);
     setTimeout(() => win.webContents.send('open-chat'), 3500);
-    setTimeout(() => win.webContents.executeJavaScript(`document.getElementById('q').value='Qu\\'est-ce que Wikimedia Commons ?'; document.getElementById('form').requestSubmit();`), 4500);
+    setTimeout(() => win.webContents.executeJavaScript(`document.getElementById('q').value=${JSON.stringify(process.env.BG_Q || "Qu'est-ce que Wikimedia Commons ?")}; document.getElementById('form').requestSubmit();`), 4500);
     setTimeout(async () => { await shot('2_answer.png'); app.quit(); }, 11000);
   });
 }

@@ -1,4 +1,5 @@
-// Moteur de réponses (Node/Electron, généré depuis la version GNOME) : recherche Wikipédia, reformulation par Gemini, DeepSeek ou Claude si une clé est configurée.
+// Moteur de réponses (Node/Electron, GÉNÉRÉ depuis la version GNOME : modifier l'original) : recherche Wikipédia, reformulation par Gemini, DeepSeek ou Claude si une clé est configurée.
+const {tr, systemPrompt} = require('./i18n');
 const log = m => console.log(m);
 const logError = (e, m) => console.error(`${m}: ${e.message}`);
 
@@ -6,11 +7,6 @@ const logError = (e, m) => console.error(`${m}: ${e.message}`);
 const UA = 'BabyGlobeCompagnon/0.3 (application de bureau; compagnon de bureau Wikimedia)';
 const HISTORY_TURNS = 3;
 
-const SYSTEM = `Tu es Baby Globe, la mascotte des 25 ans de Wikipédia, compagnon de bureau d'un contributeur Wikimedia.
-Tu réponds aux questions sur Wikipédia et les projets Wikimedia (Commons, Wikidata, Wikisource, Wiktionnaire, Wikivoyage, Wikiquote, Wikibooks, Wikinews, Wikiversité, Wikispecies, Meta, MediaWiki, la Wikimedia Foundation), sur la contribution et les licences libres.
-Règles : réponds en français, en 4 phrases courtes au maximum, ton amical. Texte brut uniquement : pas de Markdown, pas de titres, pas de gras.
-Appuie-toi sur les extraits fournis. Si tu ne sais pas, dis-le. N'invente jamais de chiffre, de date ou de source.
-Si la question sort du monde Wikimedia, réponds brièvement et ramène gentiment la discussion vers les projets Wikimedia.`;
 
 class Answerer {
     constructor() {
@@ -71,7 +67,8 @@ class Answerer {
     }
 
     _userPrompt(question, context) {
-        return `Extraits Wikipédia trouvés :\n${context || '(aucun)'}\n\nQuestion : ${question}`;
+        const t = tr(this._ui);
+        return `${t.extracts}:\n${context || t.none}\n\n${t.question}: ${question}`;
     }
 
     async _claude(question, context, settings) {
@@ -86,7 +83,7 @@ class Answerer {
         const j = await this._request('POST', 'https://api.anthropic.com/v1/messages', {
             'x-api-key': settings.anthropicApiKey.trim(),
             'anthropic-version': '2023-06-01',
-        }, JSON.stringify({model, max_tokens: 400, system: SYSTEM, messages}));
+        }, JSON.stringify({model, max_tokens: 400, system: systemPrompt(this._ui), messages}));
         return (j.content ?? []).filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
     }
 
@@ -94,7 +91,7 @@ class Answerer {
     async _deepseek(question, context, settings) {
         const primary = String(settings.deepseekModel || 'deepseek-flash').trim();
         const candidates = [...new Set([this._deepseekAuto, primary, 'deepseek-flash', 'deepseek-v4-pro'].filter(Boolean))];
-        const messages = [{role: 'system', content: SYSTEM}];
+        const messages = [{role: 'system', content: systemPrompt(this._ui)}];
         for (const h of this._history) {
             messages.push({role: 'user', content: h.q});
             messages.push({role: 'assistant', content: h.a});
@@ -158,7 +155,7 @@ class Answerer {
         }
         contents.push({role: 'user', parts: [{text: this._userPrompt(question, context)}]});
         const body = JSON.stringify({
-            systemInstruction: {parts: [{text: SYSTEM}]},
+            systemInstruction: {parts: [{text: systemPrompt(this._ui)}]},
             contents,
             generationConfig: {maxOutputTokens: 400},
         });
@@ -209,7 +206,9 @@ class Answerer {
     // onStep(texte) : affiche l'étape en cours dans la bulle
     async ask(question, settings, onStep = () => {}) {
         const lang = settings.lang || 'fr';
-        onStep('Je cherche dans Wikipédia…');
+        this._ui = settings.uiLang || 'fr';
+        const t = tr(this._ui);
+        onStep(t.searching);
         let hits = [];
         let searchFailed = false;
         try {
@@ -238,7 +237,7 @@ class Answerer {
         if (hasKey) {
             const ctx = [top ? `${top.title} : ${top.extract}` : '',
                 ...hits.slice(1).map(h => `${h.title} : ${cleanSnippet(h.snippet)}`)].filter(Boolean).join('\n');
-            onStep('Je rédige la réponse…');
+            onStep(t.writing);
             try {
                 const raw = await this[fn](question, ctx, settings);
                 const text = stripMarkdown(raw);
@@ -249,16 +248,14 @@ class Answerer {
                 }
             } catch (e) {
                 return {
-                    text: `Je n'arrive pas à joindre ${nom} (${e.message}). Voici ce que dit Wikipédia :\n${top ? shorten(top.extract) : 'rien trouvé.'}`,
+                    text: `${t.aiDown(nom, e.message)}\n${top ? shorten(top.extract) : t.nothing}`,
                     link: top?.url ?? null, linkTitle: top?.title ?? null,
                 };
             }
         }
         if (!top) {
             return {
-                text: searchFailed
-                    ? 'Wikipédia ne répond pas pour l’instant (connexion ou limite de requêtes). Réessaie dans un moment.'
-                    : "Je n'ai rien trouvé sur Wikipédia pour ça. Essaie avec d'autres mots ?",
+                text: searchFailed ? t.wikiDown : t.noResult,
                 link: null,
             };
         }

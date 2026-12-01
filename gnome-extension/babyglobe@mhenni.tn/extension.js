@@ -13,11 +13,12 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {Answerer} from './answer.js';
+import {tr, UI_LANGS, WIKI_LANGS, RTL} from './i18n.js';
 
 const SIZE = 192;          // taille logique du sprite (64 px x 3)
 const BUBBLE_W = 320;
 const HEAD_OFFSET = 42;    // le haut du globe est à ~42 px du haut du sprite
-const DEFAULTS = {lang: 'fr', provider: 'gemini',
+const DEFAULTS = {uiLang: 'fr', lang: 'fr', provider: 'gemini',
     geminiApiKey: '', geminiModel: 'gemini-flash-latest',
     deepseekApiKey: '', deepseekModel: 'deepseek-flash',
     anthropicApiKey: '', anthropicModel: 'claude-haiku-5-5',
@@ -25,18 +26,6 @@ const DEFAULTS = {lang: 'fr', provider: 'gemini',
 // lecteurs audio essayés dans l'ordre ; le lecteur de GNOME (sons d'alerte) vient en dernier
 const AUDIO_PLAYERS = ['pw-play', 'paplay', 'aplay'];
 
-const TIPS = [
-    'Salut ! Je suis Baby Globe, la mascotte des 25 ans de Wikipédia. Clique sur moi pour poser une question.',
-    'Wikipédia a été lancée le 15 janvier 2001.',
-    'Wikimedia Commons héberge des images, sons et vidéos libres. Tu peux y téléverser tes propres photos.',
-    'Wikidata est une base de connaissances libre, lisible par les humains et par les machines.',
-    'Les textes de Wikipédia sont sous licence CC BY-SA : on peut les réutiliser en citant la source.',
-    'Le Wiktionnaire est le dictionnaire libre et multilingue de Wikimédia.',
-    'Wikisource rassemble des textes du domaine public ou publiés sous licence libre.',
-    'Wikivoyage est un guide de voyage libre que tout le monde peut améliorer.',
-    'Chaque information sur Wikipédia doit pouvoir être vérifiée grâce à une source fiable.',
-    'Le bouton « Prévisualiser » évite bien des erreurs avant de publier une modification.',
-];
 
 class Companion {
     constructor(ext) {
@@ -80,7 +69,7 @@ class Companion {
         });
         this._scheduleTips();
         this._addTimeout(1500, () => {
-            this._showTip(TIPS[0]);
+            this._showTip(this._t().tips[0]);
             return GLib.SOURCE_REMOVE;
         });
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => {
@@ -112,9 +101,51 @@ class Companion {
         this._removeTimeout(this._tipSource);
         this._tipSource = this._addTimeout(Math.max(1, Number(this._settings.tipsEveryMin) || 4) * 60000, () => {
             if (!this._busy)
-                this._showTip(TIPS[1 + Math.floor(Math.random() * (TIPS.length - 1))]);
+                this._showTip(this._randomTip());
             return GLib.SOURCE_CONTINUE;
         });
+    }
+
+    _t() {
+        return tr(this._settings?.uiLang);
+    }
+
+    _randomTip() {
+        const tips = this._t().tips;
+        return tips[1 + Math.floor(Math.random() * (tips.length - 1))];
+    }
+
+    // Enregistre quelques réglages modifiés depuis le menu, sans toucher aux autres clés du fichier.
+    _saveSettings(changes) {
+        Object.assign(this._settings, changes);
+        const path = this._settingsFile();
+        let current = {};
+        try {
+            current = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(path)[1]));
+        } catch (_e) {
+            current = {...this._settings};
+        }
+        Object.assign(current, changes);
+        try {
+            GLib.mkdir_with_parents(GLib.path_get_dirname(path), 0o700);
+            GLib.file_set_contents_full(path, JSON.stringify(current, null, 2),
+                GLib.FileSetContentsFlags.CONSISTENT, 0o600);
+        } catch (e) {
+            logError(e, 'BabyGlobe: enregistrement des paramètres');
+        }
+    }
+
+    // Langue de l'interface : textes de la bulle, sens d'écriture (arabe de droite à gauche), menu.
+    _applyLanguage() {
+        const rtl = RTL.has(this._settings.uiLang);
+        const dir = rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR;
+        for (const a of [this._bubble, this._label, this._entry, this._link])
+            a?.set_text_direction(dir);
+        this._label?.clutter_text.set_line_alignment(rtl ? Pango.Alignment.RIGHT : Pango.Alignment.LEFT);
+        if (this._entry)
+            this._entry.hint_text = this._t().hint;
+        if (this._indicator)
+            this._buildMenu();
     }
 
     _settingsFile() {
@@ -313,7 +344,7 @@ class Companion {
         if (moved)
             this._fall();
         else if (woke)
-            this._showTip('Hein ? Je ne dormais pas, je réfléchissais !');
+            this._showTip(this._t().woke);
         else if (this._bubbleMode === 'chat')
             this._closeBubble();
         else
@@ -382,7 +413,7 @@ class Companion {
 
         this._form = new St.BoxLayout({style_class: 'babyglobe-form', visible: false, x_expand: true});
         this._entry = new St.Entry({
-            hint_text: 'Pose ta question sur Wikimedia…',
+            hint_text: this._t().hint,
             can_focus: true, x_expand: true, style_class: 'babyglobe-entry',
         });
         this._entry.clutter_text.max_length = 300;
@@ -421,7 +452,7 @@ class Companion {
     _setLink(res) {
         if (res?.link) {
             this._linkUrl = res.link;
-            this._link.label = `📖 Lire « ${res.linkTitle} »`;
+            this._link.label = this._t().readArticle(res.linkTitle);
             this._link.show();
         } else {
             this._linkUrl = null;
@@ -454,7 +485,7 @@ class Companion {
         this._lastActive = Date.now();
         this._removeTimeout(this._tipHide);
         if (this._bubbleMode !== 'chat') {
-            this._label.text = 'Que veux-tu savoir sur Wikipédia ou les projets Wikimedia ?';
+            this._label.text = this._t().chatWelcome;
             this._setLink(null);
         }
         this._busy = true;
@@ -523,7 +554,7 @@ class Companion {
                     this._label.text = `« ${q} »\n${step}`;
             });
         } catch (e) {
-            res = {text: `Oups, une erreur : ${e.message}`, link: null};
+            res = {text: this._t().oops(e.message), link: null};
         }
         this._asking = false;
         if (!this._bubble)
@@ -600,13 +631,42 @@ class Companion {
             gicon: Gio.icon_new_for_string(GLib.build_filenamev([this._dir, 'icon.png'])),
             style_class: 'system-status-icon',
         }));
+        Main.panel.addToStatusArea(this._ext.uuid, this._indicator);
+        this._applyLanguage();   // construit aussi le menu
+    }
+
+    // Sous-menu de choix de langue, coche sur la langue active.
+    _langSubmenu(title, langs, key) {
+        const sep = this._settings.uiLang === 'fr' ? ' : ' : ': ';
+        const sub = new PopupMenu.PopupSubMenuMenuItem(`${title}${sep}${langs[this._settings[key]] ?? this._settings[key]}`);
+        for (const [code, name] of Object.entries(langs)) {
+            const item = new PopupMenu.PopupMenuItem(name);
+            item.setOrnament(this._settings[key] === code ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+            item.connect('activate', () => {
+                this._saveSettings({[key]: code});
+                this._answerer.resetHistory();
+                if (key === 'uiLang') {
+                    this._applyLanguage();
+                    this._showTip(this._t().tips[0]);
+                } else {
+                    this._buildMenu();
+                }
+            });
+            sub.menu.addMenuItem(item);
+        }
+        return sub;
+    }
+
+    _buildMenu() {
+        const t = this._t();
         const menu = this._indicator.menu;
-        const ask = new PopupMenu.PopupMenuItem('Poser une question');
+        menu.removeAll();
+        const ask = new PopupMenu.PopupMenuItem(t.ask);
         ask.connect('activate', () => this._openChat());
         menu.addMenuItem(ask);
-        this._wanderItem = new PopupMenu.PopupSwitchMenuItem('Se promener', this._settings.wander);
+        this._wanderItem = new PopupMenu.PopupSwitchMenuItem(t.wander, !!this._settings.wander);
         this._wanderItem.connect('toggled', (_i, state) => {
-            this._settings.wander = state;
+            this._saveSettings({wander: state});
             if (!state) {
                 this._targetX = null;
                 this._setMode('idle');
@@ -614,21 +674,23 @@ class Companion {
         });
         menu.addMenuItem(this._wanderItem);
         menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        const prefs = new PopupMenu.PopupMenuItem('Ouvrir les paramètres');
+        menu.addMenuItem(this._langSubmenu(t.uiLang, UI_LANGS, 'uiLang'));
+        menu.addMenuItem(this._langSubmenu(t.wikiLang, WIKI_LANGS, 'lang'));
+        menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+        const prefs = new PopupMenu.PopupMenuItem(t.openSettings);
         prefs.connect('activate', () => Gio.AppInfo.launch_default_for_uri(
             Gio.File.new_for_path(this._settingsFile()).get_uri(), null));
         menu.addMenuItem(prefs);
-        const reload = new PopupMenu.PopupMenuItem('Recharger les paramètres');
+        const reload = new PopupMenu.PopupMenuItem(t.reloadSettings);
         reload.connect('activate', () => {
             this._loadSettings();
-            this._wanderItem.setToggleState(this._settings.wander);
             this._scheduleTips();
+            this._applyLanguage();
         });
         menu.addMenuItem(reload);
-        const testSound = new PopupMenu.PopupMenuItem('Tester le son');
+        const testSound = new PopupMenu.PopupMenuItem(t.testSound);
         testSound.connect('activate', () => this._playSoundLogo(null, true));
         menu.addMenuItem(testSound);
-        Main.panel.addToStatusArea(this._ext.uuid, this._indicator);
     }
 
     destroy() {
