@@ -137,11 +137,16 @@ class Companion {
 
     // Langue de l'interface : textes de la bulle, sens d'écriture (arabe de droite à gauche), menu.
     _applyLanguage() {
+        // Seul le texte change de sens : la bulle garde « × » et « ➤ » à droite, le texte arabe est calé à droite.
         const rtl = RTL.has(this._settings.uiLang);
         const dir = rtl ? Clutter.TextDirection.RTL : Clutter.TextDirection.LTR;
-        for (const a of [this._bubble, this._label, this._entry, this._link])
+        this._bubble?.set_text_direction(Clutter.TextDirection.LTR);
+        for (const a of [this._label, this._entry, this._link])
             a?.set_text_direction(dir);
         this._label?.clutter_text.set_line_alignment(rtl ? Pango.Alignment.RIGHT : Pango.Alignment.LEFT);
+        this._entry?.clutter_text.set_line_alignment?.(rtl ? Pango.Alignment.RIGHT : Pango.Alignment.LEFT);
+        if (this._link)
+            this._link.x_align = rtl ? Clutter.ActorAlign.END : Clutter.ActorAlign.START;
         if (this._entry)
             this._entry.hint_text = this._t().hint;
         if (this._indicator)

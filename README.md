@@ -101,6 +101,18 @@ L'extension GNOME lit `~/.config/babyglobe/settings.json`, créé au premier lan
 
 Détails de chaque version : [`gnome-extension/babyglobe@mhenni.tn/LISEZMOI.md`](gnome-extension/babyglobe@mhenni.tn/LISEZMOI.md) et [`desktop-electron/LISEZMOI.md`](desktop-electron/LISEZMOI.md).
 
+## Traductions
+
+Tous les textes sont dans [`gnome-extension/babyglobe@mhenni.tn/i18n.js`](gnome-extension/babyglobe@mhenni.tn/i18n.js) ; `desktop-electron/i18n.js` en est une copie générée.
+
+```bash
+node tools/verifier_traductions.mjs
+```
+
+L'outil vérifie que chaque langue a les mêmes clés et le même nombre d'astuces, qu'aucun texte n'est vide ou resté en français, que les paramètres (titre d'article, message d'erreur) sont bien repris et que la copie Windows est à jour. Il produit [`docs/traductions.md`](docs/traductions.md) : un tableau des 4 langues côte à côte, avec une case « Relu » par ligne, à faire relire par des locuteurs natifs.
+
+Les traductions arabe et espagnole n'ont pas encore été relues par des locuteurs natifs : toute correction est bienvenue.
+
 ## Sources des réponses
 
 - Recherche et résumés : API publique de Wikipédia (`action=query&list=search` et `/api/rest_v1/page/summary`), avec un User-Agent identifiable comme le demande Wikimedia.

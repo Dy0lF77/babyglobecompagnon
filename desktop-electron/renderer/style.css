@@ -37,3 +37,7 @@ body { position: relative; font: 14px/1.4 "Segoe UI", Ubuntu, system-ui, sans-se
   border: 2px solid #181820; background: #2a8cf0; color: #fff; border-radius: 3px;
   cursor: pointer; padding: 0 10px; font-size: 14px;
 }
+
+/* arabe : texte, lien et saisie calés à droite, boutons inchangés */
+body.rtl #msg, body.rtl #q { text-align: right; }
+body.rtl #link { text-align: right; }

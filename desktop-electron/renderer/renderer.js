@@ -18,7 +18,10 @@ let UI = {
 window.bg.on('ui', (u) => {
   UI = u;
   document.documentElement.lang = u.lang;
-  document.documentElement.dir = u.rtl ? 'rtl' : 'ltr';
+  // seul le texte change de sens : « × » et « ➤ » restent à droite
+  document.documentElement.dir = 'ltr';
+  for (const el of [msg, link, q]) el.dir = u.rtl ? 'rtl' : 'ltr';
+  document.body.classList.toggle('rtl', !!u.rtl);
   q.placeholder = u.hint;
 });
 const randomTip = () => UI.tips[1 + Math.floor(Math.random() * Math.max(1, UI.tips.length - 1))] || UI.tips[0];
