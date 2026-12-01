@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; media-src 'self'">
+<link rel="stylesheet" href="style.css">
+<title>Baby Globe</title>
+</head>
+<body>
+  <div id="bubble" class="hidden">
+    <button id="close" title="Fermer">×</button>
+    <div id="inner">
+      <div id="msg"></div>
+      <a id="link" href="#" class="hidden"></a>
+    </div>
+    <form id="form" class="hidden">
+      <input id="q" type="text" placeholder="Pose ta question sur Wikimedia…" autocomplete="off" maxlength="300">
+      <button type="submit">➤</button>
+    </form>
+  </div>
+  <canvas id="sprite" width="64" height="64"></canvas>
+  <script src="renderer.js"></script>
+</body>
+</html>

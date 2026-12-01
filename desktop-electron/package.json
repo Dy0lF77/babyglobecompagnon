@@ -1,0 +1,39 @@
+{
+  "name": "babyglobe-compagnon",
+  "productName": "Baby Globe",
+  "version": "0.2.0",
+  "description": "Compagnon de bureau Baby Globe (pixel) qui répond aux questions sur les projets Wikimedia",
+  "main": "main.js",
+  "author": "Habib Mhenni",
+  "license": "CC-BY-SA-4.0",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:win": "electron-builder --win nsis portable",
+    "dist:win-zip": "electron-builder --win zip -c.win.signAndEditExecutable=false"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "tn.mhenni.babyglobe",
+    "productName": "Baby Globe",
+    "files": [
+      "main.js",
+      "preload.js",
+      "answer.js",
+      "renderer/**",
+      "assets/**",
+      "LISEZMOI.md"
+    ],
+    "linux": {
+      "icon": "assets/icon.png",
+      "category": "Utility"
+    },
+    "win": {
+      "icon": "assets/icon.ico"
+    },
+    "publish": null
+  }
+}

@@ -1,0 +1,175 @@
+const { app, BrowserWindow, screen, ipcMain, Tray, Menu, shell, nativeImage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { answer } = require('./answer');
+
+// Sous Wayland, une fenêtre ne peut pas se déplacer elle-même : on passe par XWayland.
+const DBG_OPAQUE = !!process.env.BG_OPAQUE, DBG_WAYLAND = !!process.env.BG_WAYLAND;
+const log = (...a) => console.log('[BabyGlobe]', ...a);
+if (process.platform === 'linux') {
+  if (!DBG_WAYLAND) app.commandLine.appendSwitch('ozone-platform', 'x11');
+  app.commandLine.appendSwitch('enable-transparent-visuals');
+  // Le processus GPU plante avec certaines puces Intel récentes sous XWayland :
+  // rendu logiciel par défaut (largement suffisant pour un sprite). Option --use-gpu pour réactiver.
+  if (!process.argv.includes('--use-gpu')) {
+    app.disableHardwareAcceleration();
+    app.commandLine.appendSwitch('disable-gpu');
+  }
+}
+
+const WIN_W = 340, WIN_H = 420;
+const DEFAULTS = { lang: 'fr', anthropicApiKey: '', model: 'claude-haiku-5-5', wander: true, tipsEveryMin: 4, sound: true };
+let win, tray, settings;
+let state = { mode: 'idle', targetX: null, busy: false, dragging: false, paused: false, rects: [] };
+
+function settingsPath() { return path.join(app.getPath('userData'), 'settings.json'); }
+function loadSettings() {
+  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsPath(), 'utf8')) }; }
+  catch { settings = { ...DEFAULTS }; }
+  if (!fs.existsSync(settingsPath())) {
+    fs.mkdirSync(path.dirname(settingsPath()), { recursive: true });
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2));
+  }
+  if (process.env.ANTHROPIC_API_KEY && !settings.anthropicApiKey) settings.anthropicApiKey = process.env.ANTHROPIC_API_KEY;
+}
+
+function area() { return screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea; }
+function groundY(wa) { return wa.y + wa.height - WIN_H; }
+
+function createWindow() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  log('platform', process.platform, 'ozone', DBG_WAYLAND ? 'wayland' : 'x11', 'opaque', DBG_OPAQUE);
+  for (const d of screen.getAllDisplays()) log('display', JSON.stringify({ bounds: d.bounds, workArea: d.workArea, scale: d.scaleFactor }));
+  win = new BrowserWindow({
+    width: WIN_W, height: WIN_H,
+    x: wa.x + wa.width - WIN_W - 40, y: groundY(wa),
+    show: false,
+    transparent: !DBG_OPAQUE, frame: DBG_OPAQUE, resizable: DBG_OPAQUE, hasShadow: false,
+    alwaysOnTop: true, skipTaskbar: true, focusable: true,
+    backgroundColor: DBG_OPAQUE ? '#4a7096' : '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  win.setAlwaysOnTop(true, 'floating');
+  win.setVisibleOnAllWorkspaces(true);
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => {
+    if (DBG_OPAQUE) win.center();
+    win.show();
+    log('window shown', JSON.stringify(win.getBounds()), 'visible', win.isVisible());
+  });
+  win.webContents.on('did-finish-load', () => { log('page loaded'); win.webContents.send('settings', settings); });
+  win.webContents.on('render-process-gone', (_e, d) => log('renderer gone', JSON.stringify(d)));
+  win.webContents.on('console-message', (_e, _lvl, m) => log('page:', m));
+  setTimeout(() => log('bounds after 3s', JSON.stringify(win.getBounds()), 'visible', win.isVisible()), 3000);
+  if (!DBG_OPAQUE) win.setIgnoreMouseEvents(true);
+}
+
+// ---- clic à travers les zones transparentes (marche sous Linux et Windows) ----
+let ignoring = true;
+setInterval(() => {
+  if (!win || win.isDestroyed() || DBG_OPAQUE) return;
+  const p = screen.getCursorScreenPoint(); const b = win.getBounds();
+  const x = p.x - b.x, y = p.y - b.y;
+  const over = state.dragging || state.rects.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (over === ignoring) { ignoring = !over; win.setIgnoreMouseEvents(ignoring); }
+}, 50);
+
+// ---- promenade ----
+function setAnim(name) { if (win) win.webContents.send('anim', name); }
+function setMode(m) { state.mode = m; setAnim(m); }
+
+function behave() {
+  if (!win || state.busy || state.dragging || state.paused || !settings.wander) return;
+  const r = Math.random();
+  const wa = area();
+  if (r < 0.35) {
+    state.targetX = Math.round(wa.x + Math.random() * (wa.width - WIN_W));
+    setMode('walk');
+  } else if (r < 0.45) { setMode('wave'); setTimeout(() => state.mode === 'wave' && setMode('idle'), 1800); }
+  else if (r < 0.52) { setMode('happy'); setTimeout(() => state.mode === 'happy' && setMode('idle'), 1500); }
+  else setMode('idle');
+}
+
+setInterval(() => {
+  if (!win || state.mode !== 'walk' || state.targetX == null || state.dragging) return;
+  const b = win.getBounds(); const dx = state.targetX - b.x;
+  if (Math.abs(dx) <= 2) { state.targetX = null; setMode('idle'); return; }
+  const step = Math.sign(dx) * 2;
+  win.webContents.send('facing', step > 0 ? 1 : -1);
+  win.setPosition(b.x + step, groundY(area()));
+}, 33);
+
+// ---- glisser-déposer, puis chute jusqu'au sol ----
+let dragOff = null, dragTimer = null;
+ipcMain.on('drag-start', (_e, off) => {
+  state.dragging = true; dragOff = off; setMode('surprised');
+  dragTimer = setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    win.setPosition(Math.round(p.x - dragOff.x), Math.round(p.y - dragOff.y));
+  }, 16);
+});
+ipcMain.on('drag-end', () => {
+  clearInterval(dragTimer); state.dragging = false;
+  const fall = setInterval(() => {
+    const b = win.getBounds(); const gy = groundY(area());
+    if (b.y >= gy) { win.setPosition(b.x, gy); clearInterval(fall); setMode('happy'); setTimeout(() => setMode('idle'), 1200); return; }
+    win.setPosition(b.x, Math.min(gy, b.y + 14));
+  }, 16);
+});
+
+ipcMain.on('rects', (_e, rects) => { state.rects = rects; });
+ipcMain.on('chat-open', (_e, open) => {
+  state.busy = open;
+  if (open) { state.targetX = null; setMode('wave'); win.focus(); }
+  else setMode('idle');
+});
+ipcMain.handle('ask', async (_e, q) => {
+  setMode('talk');
+  try { return await answer(q, settings); }
+  catch (e) { return { text: `Oups, une erreur : ${e.message}`, link: null }; }
+  finally { setTimeout(() => state.busy && setMode('point'), 2500); }
+});
+ipcMain.on('open-link', (_e, url) => {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'https:' && /(^|\.)(wikipedia|wikimedia|wikidata|wiktionary|wikisource|wikivoyage|wikiquote|wikibooks|wikinews|wikiversity|mediawiki)\.org$/.test(u.hostname)) shell.openExternal(url);
+  } catch {}
+});
+
+function makeTray() {
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png')));
+  const rebuild = () => tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Poser une question', click: () => win.webContents.send('open-chat') },
+    { label: state.paused ? 'Reprendre la promenade' : 'Rester sur place', click: () => { state.paused = !state.paused; if (state.paused) { state.targetX = null; setMode('idle'); } rebuild(); } },
+    { label: 'Paramètres (fichier)', click: () => shell.openPath(settingsPath()) },
+    { label: 'Recharger les paramètres', click: () => { loadSettings(); win.webContents.send('settings', settings); } },
+    { type: 'separator' },
+    { label: 'Quitter', click: () => app.quit() }
+  ]));
+  tray.setToolTip('Baby Globe');
+  rebuild();
+}
+
+app.whenReady().then(() => {
+  loadSettings();
+  if (DBG_OPAQUE) settings.wander = false;
+  setTimeout(() => {
+    createWindow();
+    makeTray();
+  setInterval(behave, 4000);
+  setInterval(() => { if (win && !state.busy && !state.dragging) win.webContents.send('tip'); }, Math.max(1, settings.tipsEveryMin) * 60000);
+  }, process.platform === 'linux' ? 600 : 0);
+});
+app.on('window-all-closed', () => app.quit());
+
+// ---- auto-test (uniquement si BG_SELFTEST est défini) ----
+if (process.env.BG_SELFTEST) {
+  app.whenReady().then(() => {
+    const out = process.env.BG_SELFTEST;
+    const shot = async (name) => fs.writeFileSync(path.join(out, name), (await win.webContents.capturePage()).toPNG());
+    setTimeout(() => shot('1_tip.png'), 2500);
+    setTimeout(() => win.webContents.send('open-chat'), 3500);
+    setTimeout(() => win.webContents.executeJavaScript(`document.getElementById('q').value='Qu\\'est-ce que Wikimedia Commons ?'; document.getElementById('form').requestSubmit();`), 4500);
+    setTimeout(async () => { await shot('2_answer.png'); app.quit(); }, 11000);
+  });
+}

@@ -1,0 +1,52 @@
+.babyglobe-bubble {
+  background-color: #ffffff;
+  border: 3px solid #181820;
+  border-radius: 4px;
+  padding: 4px 10px 10px 12px;
+  color: #1b1d26;
+  font-size: 11pt;
+  box-shadow: 4px 4px 0 rgba(24, 24, 32, 0.35);
+}
+.babyglobe-text {
+  color: #1b1d26;
+}
+.babyglobe-scroll {
+  max-height: 210px;
+}
+.babyglobe-close {
+  color: #555555;
+  font-size: 14pt;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.babyglobe-close:hover { background-color: #eeeeee; }
+.babyglobe-link {
+  color: #3366cc;
+  font-size: 10pt;
+  padding: 4px 0 0 0;
+}
+.babyglobe-link:hover { color: #1a4fb3; }
+.babyglobe-form {
+  spacing: 6px;
+  padding-top: 8px;
+}
+.babyglobe-entry {
+  background-color: #ffffff;
+  color: #1b1d26;
+  border: 2px solid #181820;
+  border-radius: 3px;
+  padding: 4px 7px;
+  caret-color: #1b1d26;
+  selected-color: #ffffff;
+  selection-background-color: #3366cc;
+}
+.babyglobe-entry:focus { border-color: #3366cc; }
+.babyglobe-entry StLabel.hint-text { color: #888888; }
+.babyglobe-send {
+  background-color: #2a8cf0;
+  color: #ffffff;
+  border: 2px solid #181820;
+  border-radius: 3px;
+  padding: 2px 10px;
+}
+.babyglobe-send:hover { background-color: #3a9aff; }

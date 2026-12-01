@@ -1,0 +1,10 @@
+# dépendances et constructions
+node_modules/
+dist/
+sprites/pack/
+*.shell-extension.zip
+*.AppImage
+# paramètres locaux : ils contiennent des clés API
+settings.json
+*.bak
+.DS_Store
